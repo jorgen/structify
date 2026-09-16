@@ -906,4 +906,50 @@ age: 30
   REQUIRE(context.unassigned_required_members.front() == "score");
 }
 
+struct ManyNumbers
+{
+  std::vector<double> values;
+  STFY_OBJ(values);
+};
+
+struct ManyStrings
+{
+  std::vector<std::string> values;
+  STFY_OBJ(values);
+};
+
+TEST_CASE("yaml_round_trip_more_numbers_than_initial_owned_string_capacity", "[yaml][struct]")
+{
+  ManyNumbers source;
+  for (int i = 0; i < 200; ++i)
+    source.values.push_back(i + 0.5);
+
+  const std::string encoded = STFY::serializeStructYaml(source);
+
+  ManyNumbers parsed;
+  STFY::ParseContext context;
+  context.tokenizer.allowYaml(true);
+  context.tokenizer.addData(encoded.data(), encoded.size());
+
+  REQUIRE(context.parseTo(parsed) == STFY::Error::NoError);
+  REQUIRE(parsed.values == source.values);
+}
+
+TEST_CASE("yaml_round_trip_more_strings_than_initial_owned_string_capacity", "[yaml][struct]")
+{
+  ManyStrings source;
+  for (int i = 0; i < 200; ++i)
+    source.values.push_back("v" + std::to_string(i));
+
+  const std::string encoded = STFY::serializeStructYaml(source);
+
+  ManyStrings parsed;
+  STFY::ParseContext context;
+  context.tokenizer.allowYaml(true);
+  context.tokenizer.addData(encoded.data(), encoded.size());
+
+  REQUIRE(context.parseTo(parsed) == STFY::Error::NoError);
+  REQUIRE(parsed.values == source.values);
+}
+
 } // namespace yaml_struct_test

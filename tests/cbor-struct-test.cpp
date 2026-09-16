@@ -432,4 +432,122 @@ TEST_CASE("cbor_report_unassigned_required_members", "[cbor][struct]")
   REQUIRE(context.unassigned_required_members.front() == "score");
 }
 
+struct ManyNumbers
+{
+  std::vector<double> values;
+  STFY_OBJ(values);
+};
+
+struct ManyStrings
+{
+  std::vector<std::string> values;
+  STFY_OBJ(values);
+};
+
+TEST_CASE("cbor_round_trip_more_numbers_than_initial_owned_string_capacity", "[cbor][struct]")
+{
+  ManyNumbers source;
+  for (int i = 0; i < 200; ++i)
+    source.values.push_back(i + 0.5);
+
+  auto encoded = STFY::serializeStructCbor(source);
+
+  ManyNumbers parsed;
+  STFY::ParseContext context;
+  context.tokenizer.allowCbor(true);
+  context.tokenizer.addData((const char *)encoded.data(), encoded.size());
+
+  REQUIRE(context.parseTo(parsed) == STFY::Error::NoError);
+  REQUIRE(parsed.values == source.values);
+}
+
+TEST_CASE("cbor_round_trip_more_strings_than_initial_owned_string_capacity", "[cbor][struct]")
+{
+  ManyStrings source;
+  for (int i = 0; i < 200; ++i)
+    source.values.push_back("v" + std::to_string(i));
+
+  auto encoded = STFY::serializeStructCbor(source);
+
+  ManyStrings parsed;
+  STFY::ParseContext context;
+  context.tokenizer.allowCbor(true);
+  context.tokenizer.addData((const char *)encoded.data(), encoded.size());
+
+  REQUIRE(context.parseTo(parsed) == STFY::Error::NoError);
+  REQUIRE(parsed.values == source.values);
+}
+
+struct EightDoubles
+{
+  double a, b, c, d, e, f, g, h;
+  STFY_OBJ(a, b, c, d, e, f, g, h);
+};
+
+struct TenGroups
+{
+  EightDoubles g0, g1, g2, g3, g4, g5, g6, g7, g8, g9;
+  STFY_OBJ(g0, g1, g2, g3, g4, g5, g6, g7, g8, g9);
+};
+
+// No struct here is wide, but the document as a whole holds more owned strings
+// than the tokenizer preallocates, which is where the invalidation used to bite.
+TEST_CASE("cbor_round_trip_nested_groups_exceeding_owned_string_capacity", "[cbor][struct]")
+{
+  double next = 1.0;
+  auto fill = [&next](EightDoubles &group) {
+    group.a = next++;
+    group.b = next++;
+    group.c = next++;
+    group.d = next++;
+    group.e = next++;
+    group.f = next++;
+    group.g = next++;
+    group.h = next++;
+  };
+
+  TenGroups source;
+  fill(source.g0);
+  fill(source.g1);
+  fill(source.g2);
+  fill(source.g3);
+  fill(source.g4);
+  fill(source.g5);
+  fill(source.g6);
+  fill(source.g7);
+  fill(source.g8);
+  fill(source.g9);
+
+  auto encoded = STFY::serializeStructCbor(source);
+
+  TenGroups parsed;
+  STFY::ParseContext context;
+  context.tokenizer.allowCbor(true);
+  context.tokenizer.addData((const char *)encoded.data(), encoded.size());
+
+  REQUIRE(context.parseTo(parsed) == STFY::Error::NoError);
+
+  double expected = 1.0;
+  auto verify = [&expected](const EightDoubles &group) {
+    REQUIRE(group.a == expected++);
+    REQUIRE(group.b == expected++);
+    REQUIRE(group.c == expected++);
+    REQUIRE(group.d == expected++);
+    REQUIRE(group.e == expected++);
+    REQUIRE(group.f == expected++);
+    REQUIRE(group.g == expected++);
+    REQUIRE(group.h == expected++);
+  };
+  verify(parsed.g0);
+  verify(parsed.g1);
+  verify(parsed.g2);
+  verify(parsed.g3);
+  verify(parsed.g4);
+  verify(parsed.g5);
+  verify(parsed.g6);
+  verify(parsed.g7);
+  verify(parsed.g8);
+  verify(parsed.g9);
+}
+
 } // namespace cbor_struct_test

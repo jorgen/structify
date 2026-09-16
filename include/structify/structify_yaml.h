@@ -19,28 +19,14 @@ static const char yaml_false_str[] = "false";
 static const char yaml_null_str[] = "null";
 } // namespace Internal
 
-inline std::string &Tokenizer::yamlOwnString(const std::string &str)
-{
-  yaml_owned_strings_.push_back(str);
-  return yaml_owned_strings_.back();
-}
-
-inline std::string &Tokenizer::yamlOwnString(const char *data, size_t len)
-{
-  yaml_owned_strings_.emplace_back(data, len);
-  return yaml_owned_strings_.back();
-}
-
 inline DataRef Tokenizer::yamlOwnedRef(const std::string &str)
 {
-  std::string &owned = yamlOwnString(str);
-  return DataRef(owned.data(), owned.size());
+  return yaml_owned_strings_.append(str.data(), str.size());
 }
 
 inline DataRef Tokenizer::yamlOwnedRef(const char *data, size_t len)
 {
-  std::string &owned = yamlOwnString(data, len);
-  return DataRef(owned.data(), owned.size());
+  return yaml_owned_strings_.append(data, len);
 }
 
 inline void Tokenizer::yamlApplyPendingMetadata(Token &t)
@@ -2856,7 +2842,6 @@ inline Error Tokenizer::yamlParseData(const char *data, size_t size)
 {
   yaml_tokens_.clear();
   yaml_owned_strings_.clear();
-  yaml_owned_strings_.reserve(64);
   yaml_tokens_.reserve(64);
 
   size_t pos = 0;

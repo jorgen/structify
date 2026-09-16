@@ -48,28 +48,14 @@ inline std::string cborBase64Encode(const unsigned char *data, size_t len)
 
 // -- Owned string helpers (same pattern as YAML) --
 
-inline std::string &Tokenizer::cborOwnString(const std::string &str)
-{
-  cbor_owned_strings_.push_back(str);
-  return cbor_owned_strings_.back();
-}
-
-inline std::string &Tokenizer::cborOwnString(const char *data, size_t len)
-{
-  cbor_owned_strings_.emplace_back(data, len);
-  return cbor_owned_strings_.back();
-}
-
 inline DataRef Tokenizer::cborOwnedRef(const std::string &str)
 {
-  std::string &owned = cborOwnString(str);
-  return DataRef(owned.data(), owned.size());
+  return cbor_owned_strings_.append(str.data(), str.size());
 }
 
 inline DataRef Tokenizer::cborOwnedRef(const char *data, size_t len)
 {
-  std::string &owned = cborOwnString(data, len);
-  return DataRef(owned.data(), owned.size());
+  return cbor_owned_strings_.append(data, len);
 }
 
 // -- Token emission --
@@ -806,7 +792,6 @@ inline Error Tokenizer::cborParseData(const char *data, size_t size)
 {
   cbor_tokens_.clear();
   cbor_owned_strings_.clear();
-  cbor_owned_strings_.reserve(64);
   cbor_tokens_.reserve(64);
 
   size_t pos = 0;

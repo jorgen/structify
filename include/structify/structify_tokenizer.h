@@ -815,6 +815,77 @@ inline size_t findAsciiEndAVX2(const char* STRUCTIFY_RESTRICT data, size_t lengt
 
 #endif
 
+/*!
+ * \brief Append-only storage for text the tokenizer has to synthesise.
+ *
+ * The YAML and CBOR tokenizers cannot always point a DataRef straight into the
+ * input: numbers become text, block scalars are folded, byte strings are base64
+ * encoded. That text has to live somewhere for as long as the tokens do.
+ *
+ * Every pointer handed out stays valid until clear(), because chunks are never
+ * reallocated or moved - only appended to. A container that reallocates, such as
+ * a vector of strings, would silently dangle every DataRef already handed out.
+ *
+ * Holds no memory until something is actually appended, so the JSON path, which
+ * never synthesises text, pays nothing for it.
+ */
+class StringArena
+{
+public:
+  DataRef append(const char *data, size_t len)
+  {
+    if (len == 0)
+      return DataRef();
+
+    char *dest = allocate(len + 1);
+    memcpy(dest, data, len);
+    dest[len] = '\0';
+    return DataRef(dest, len);
+  }
+
+  void clear()
+  {
+    // Keep the first chunk so a reused Tokenizer does not reallocate it.
+    if (chunks_.size() > 1)
+      chunks_.resize(1);
+    if (!chunks_.empty())
+      chunks_.front().used = 0;
+  }
+
+private:
+  enum
+  {
+    DefaultChunkSize = 4096
+  };
+
+  struct Chunk
+  {
+    std::unique_ptr<char[]> data;
+    size_t used = 0;
+    size_t capacity = 0;
+  };
+
+  char *allocate(size_t bytes)
+  {
+    if (chunks_.empty() || chunks_.back().capacity - chunks_.back().used < bytes)
+    {
+      size_t capacity = bytes > size_t(DefaultChunkSize) ? bytes : size_t(DefaultChunkSize);
+      Chunk chunk;
+      chunk.data.reset(new char[capacity]);
+      chunk.used = 0;
+      chunk.capacity = capacity;
+      chunks_.push_back(std::move(chunk));
+    }
+
+    Chunk &chunk = chunks_.back();
+    char *dest = chunk.data.get() + chunk.used;
+    chunk.used += bytes;
+    return dest;
+  }
+
+  std::vector<Chunk> chunks_;
+};
+
 } // namespace Internal
 
 struct GetTokensResult
@@ -915,13 +986,11 @@ private:
     Type container_type;
   };
   std::vector<Token> yaml_tokens_;
-  std::vector<std::string> yaml_owned_strings_;
+  Internal::StringArena yaml_owned_strings_;
   DataRef yaml_pending_anchor_;
   DataRef yaml_pending_tag_;
 
   Error yamlParseData(const char *data, size_t size);
-  std::string &yamlOwnString(const std::string &str);
-  std::string &yamlOwnString(const char *data, size_t len);
   DataRef yamlOwnedRef(const std::string &str);
   DataRef yamlOwnedRef(const char *data, size_t len);
   void yamlEmitAnonymous(Type type, const char *value, size_t value_size);
@@ -965,11 +1034,9 @@ private:
 
   // CBOR support
   std::vector<Token> cbor_tokens_;
-  std::vector<std::string> cbor_owned_strings_;
+  Internal::StringArena cbor_owned_strings_;
 
   Error cborParseData(const char *data, size_t size);
-  std::string &cborOwnString(const std::string &str);
-  std::string &cborOwnString(const char *data, size_t len);
   DataRef cborOwnedRef(const std::string &str);
   DataRef cborOwnedRef(const char *data, size_t len);
   void cborEmitAnonymous(Type type, const char *value, size_t value_size);
