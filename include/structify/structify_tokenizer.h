@@ -977,6 +977,7 @@ private:
   std::vector<Internal::ScopeCounter> scope_counter;
   std::vector<Type> container_stack;
   const std::vector<Token> *parsed_data_vector;
+  DataRef token_source_;
   Internal::ErrorContext error_context;
 
   // YAML support
@@ -1212,6 +1213,7 @@ inline Tokenizer::Tokenizer()
   , line_range_context(256)
   , range_context(38)
   , parsed_data_vector(nullptr)
+  , token_source_()
 {
   container_stack.reserve(32);
   scope_counter.reserve(32);
@@ -1267,6 +1269,7 @@ inline void Tokenizer::addData(const std::vector<Token> *parsedData)
 {
   assert(parsed_data_vector == 0);
   parsed_data_vector = parsedData;
+  token_source_ = DataRef();
   cursor_index = 0;
 }
 
@@ -1283,6 +1286,7 @@ inline void Tokenizer::resetData(const std::vector<Token> *parsedData, size_t in
 {
   data_ = DataRef();
   parsed_data_vector = parsedData;
+  token_source_ = DataRef();
   cursor_index = index;
   resetForNewToken();
 }
@@ -2261,17 +2265,33 @@ STRUCTIFY_COLD inline Error Tokenizer::updateErrorContext(Error error, const std
 {
   error_context.error = error;
   error_context.custom_message = custom_message;
-  if ((!parsed_data_vector || parsed_data_vector->empty()) && data_.size == 0)
-    return error;
 
-  const DataRef json_data =
-    parsed_data_vector && parsed_data_vector->size()
-      ? DataRef(parsed_data_vector->front().value.data,
-                size_t(parsed_data_vector->back().value.data - parsed_data_vector->front().value.data))
-      : data_;
-  int64_t real_cursor_index = parsed_data_vector && parsed_data_vector->size()
-                               ? int64_t (parsed_data_vector->at(cursor_index).value.data - json_data.data)
-                               : int64_t(cursor_index);
+  DataRef json_data = data_;
+  int64_t real_cursor_index = int64_t(cursor_index);
+  if (parsed_data_vector)
+  {
+    // Tokens from YAML or CBOR point into the source text, into an arena of synthesised text, or
+    // at static strings, so the distance between two tokens means nothing. Place the error by the
+    // last delivered token, and only when its text lies inside the source.
+    if (parsed_data_vector->empty() || token_source_.size == 0)
+      return error;
+    const Token &token = (*parsed_data_vector)[cursor_index > 0 ? cursor_index - 1 : 0];
+    const char *source_begin = token_source_.data;
+    const char *source_end = token_source_.data + token_source_.size;
+    std::less<const char *> before;
+    auto inside = [&](const DataRef &ref) {
+      return ref.size > 0 && !before(ref.data, source_begin) && before(ref.data, source_end);
+    };
+    const char *at = inside(token.name) ? token.name.data : inside(token.value) ? token.value.data : nullptr;
+    if (!at)
+      return error;
+    json_data = token_source_;
+    real_cursor_index = int64_t(at - source_begin);
+  }
+  else if (data_.size == 0)
+  {
+    return error;
+  }
   const int64_t stop_back = real_cursor_index - std::min(int64_t(real_cursor_index), int64_t(line_range_context));
   const int64_t stop_forward = std::min(real_cursor_index + int64_t(line_range_context), int64_t(json_data.size));
   std::vector<Internal::Lines> lines;

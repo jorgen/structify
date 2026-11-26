@@ -793,6 +793,7 @@ inline Error Tokenizer::cborParseData(const char *data, size_t size)
   cbor_tokens_.clear();
   cbor_owned_strings_.clear();
   cbor_tokens_.reserve(64);
+  token_source_ = DataRef();
 
   size_t pos = 0;
   const unsigned char *udata = (const unsigned char *)data;

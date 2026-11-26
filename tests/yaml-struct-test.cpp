@@ -885,6 +885,72 @@ extra_field: ignored
   REQUIRE(context.missing_members.front() == "extra_field");
 }
 
+TEST_CASE("yaml_strict_unknown_member_followed_by_more_members", "[yaml][struct]")
+{
+  const char yaml[] = R"(name: John
+address:
+  street: Main
+  typo: 3
+  city: Oslo
+)";
+
+  STFY::ParseContext context;
+  context.tokenizer.allowYaml(true);
+  context.tokenizer.addData(yaml, sizeof(yaml) - 1);
+  context.allow_missing_members = false;
+
+  NestedOuter s;
+  auto error = context.parseTo(s);
+
+  REQUIRE(error == STFY::Error::UnknownPropertyMember);
+  REQUIRE(context.missing_members.size() == 1);
+  REQUIRE(context.missing_members.front() == "typo");
+  REQUIRE(context.makeErrorString().find("typo") != std::string::npos);
+  REQUIRE(context.tokenizer.makeErrorString().find("  typo: 3") != std::string::npos);
+}
+
+TEST_CASE("yaml_strict_unknown_member_in_flow_mapping", "[yaml][struct]")
+{
+  const char yaml[] = R"(name: John
+address: {street: Main, typo: 3, city: Oslo}
+)";
+
+  STFY::ParseContext context;
+  context.tokenizer.allowYaml(true);
+  context.tokenizer.addData(yaml, sizeof(yaml) - 1);
+  context.allow_missing_members = false;
+
+  NestedOuter s;
+  auto error = context.parseTo(s);
+
+  REQUIRE(error == STFY::Error::UnknownPropertyMember);
+  REQUIRE(context.missing_members.size() == 1);
+  REQUIRE(context.missing_members.front() == "typo");
+  REQUIRE(context.tokenizer.makeErrorString().find("typo") != std::string::npos);
+}
+
+TEST_CASE("yaml_strict_unknown_top_level_member", "[yaml][struct]")
+{
+  const char yaml[] = R"(name: John
+extra_field: ignored
+age: 30
+score: 95.5
+)";
+
+  STFY::ParseContext context;
+  context.tokenizer.allowYaml(true);
+  context.tokenizer.addData(yaml, sizeof(yaml) - 1);
+  context.allow_missing_members = false;
+
+  SimpleStruct s;
+  auto error = context.parseTo(s);
+
+  REQUIRE(error == STFY::Error::MissingPropertyMember);
+  REQUIRE(context.missing_members.size() == 1);
+  REQUIRE(context.missing_members.front() == "extra_field");
+  REQUIRE(context.tokenizer.makeErrorString().find("extra_field: ignored") != std::string::npos);
+}
+
 TEST_CASE("yaml_report_unassigned_required_members", "[yaml][struct]")
 {
   // Omits "score" which is a required member

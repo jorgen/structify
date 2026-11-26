@@ -2843,6 +2843,7 @@ inline Error Tokenizer::yamlParseData(const char *data, size_t size)
   yaml_tokens_.clear();
   yaml_owned_strings_.clear();
   yaml_tokens_.reserve(64);
+  token_source_ = DataRef(data, size);
 
   size_t pos = 0;
 

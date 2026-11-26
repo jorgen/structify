@@ -406,6 +406,36 @@ TEST_CASE("cbor_report_missing_members", "[cbor][struct]")
   REQUIRE(context.missing_members.front() == "extra_field");
 }
 
+TEST_CASE("cbor_strict_unknown_member_followed_by_more_members", "[cbor][struct]")
+{
+  // {"name": "John", "extra_field": "ignored", "age": 30, "score": float32(95.5)}
+  auto data = cbor({
+    0xA4,
+    0x64, 'n', 'a', 'm', 'e',
+    0x64, 'J', 'o', 'h', 'n',
+    0x6B, 'e', 'x', 't', 'r', 'a', '_', 'f', 'i', 'e', 'l', 'd',
+    0x67, 'i', 'g', 'n', 'o', 'r', 'e', 'd',
+    0x63, 'a', 'g', 'e',
+    0x18, 0x1E,
+    0x65, 's', 'c', 'o', 'r', 'e',
+    0xFA, 0x42, 0xBF, 0x00, 0x00
+  });
+
+  STFY::ParseContext context;
+  context.tokenizer.allowCbor(true);
+  context.tokenizer.addData((const char *)data.data(), data.size());
+  context.allow_missing_members = false;
+
+  SimpleStruct s;
+  auto error = context.parseTo(s);
+
+  REQUIRE(error == STFY::Error::MissingPropertyMember);
+  REQUIRE(context.missing_members.size() == 1);
+  REQUIRE(context.missing_members.front() == "extra_field");
+  REQUIRE(context.makeErrorString().find("extra_field") != std::string::npos);
+  (void)context.tokenizer.makeErrorString();
+}
+
 TEST_CASE("cbor_report_unassigned_required_members", "[cbor][struct]")
 {
   // {"name": "John", "age": 30}
